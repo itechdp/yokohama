@@ -17,7 +17,7 @@ Code: `android/app/src/main/java/com/itechdp/yokohama/` (`Kiosk*.java`, `AdminRe
 | Admin PIN | `3007` (`ADMIN_PIN` in `KioskAdmin.java`) |
 | APK | `android/app/build/outputs/apk/release/app-release.apk` |
 | Release cert SHA-256 | `403d594d4ed2b6dfb81bf1beeee4cc759f7ba76d620c4e4cdd0480b7b9972b05` |
-| Website part | Loaded live from `https://yokohama-rho.vercel.app` (`capacitor.config.ts`) |
+| Website part | Loaded live from `https://crown-pvt-ltd.vercel.app` (`capacitor.config.ts`) |
 
 ## How it works
 
@@ -39,6 +39,10 @@ Connect ONE tablet at a time. Cheap tablets often share the serial `0123456789AB
 
 1. Brand-new tablet: finish the setup wizard **without** signing in to Google (skip it).
    Already set up: accounts get removed in step 2.
+   - Remove any screen lock (Settings → Security → Screen lock → None). With a PIN or pattern,
+     it reappears every time the screen sleeps and blocks operators. On Android 10, removing a
+     lock can make the tablet throw away its saved Wi-Fi on the next reboot (see
+     Troubleshooting), so remove the lock **before** step 4.
 2. Settings → About tablet → tap **Build number** 7 times (Xiaomi: MIUI/HyperOS version).
    Then Developer options (under System) → turn on **USB debugging**.
 3. Plug it into the Mac with a **data** cable, straight into the Mac (no hub).
@@ -201,8 +205,11 @@ never reach the app. Tap on the app's own strip (about y=110) to stay inside the
 A slim native bar at the top of the app (`KioskStatusBar.java`) shows Wi-Fi signal bars, network
 name and dBm ("no internet" when not validated, "off" / "not connected" otherwise), and battery
 percentage with charging / not charging / full. It updates live and works with no internet.
-The network name needs location permission, which `Kiosk.applyPolicies` pre-grants as device
-owner. The bars are drawn, not font glyphs: the Slate's font shows glyph bars as a solid block.
+The network name needs location permission and the location switch on. `Kiosk.applyPolicies`
+does both as device owner (`setLocationEnabled` on Android 11+, `LOCATION_MODE` on 9-10).
+"Connected" comes from `ConnectivityManager`, not `WifiInfo`, so with location off the strip
+shows "Wi-Fi connected -57 dBm" instead of the name. It used to wrongly say "not connected"
+(tablet #15, location had been switched off). The bars are drawn, not font glyphs: the Slate's font shows glyph bars as a solid block.
 
 Test it over ADB: `adb shell dumpsys battery set level 42` / `set status 3` (not charging) /
 `set status 5` (full), then `dumpsys battery reset`; `adb shell svc wifi disable` / `enable`.
@@ -309,14 +316,17 @@ cd android && ./gradlew assembleRelease
 | "Webpage not available" | No internet | Admin menu → Change Wi-Fi; the app reloads by itself once online |
 | "Webpage not available" / `ERR_INTERNET_DISCONNECTED` with a SIM in and "Mobile data ON" | The strip shows only the switch. If `dumpsys telephony.registry` shows `OUT_OF_SERVICE` and `adb shell ping 8.8.8.8` says "Network is unreachable", the SIM has no network (no coverage, not activated, wrong seat). Kiosk is not the cause | Test the SIM in a phone at the same spot; use Wi-Fi or another SIM |
 | Mobile Data row shows "No SIM card inserted" after turning data off, or the opened screen has no data switch / no SIM | Old code read "no SIM" from an empty subscription list and opened the wrong screen (see Android 14+ notes) | Rebuild and `adb install -r`: the row now uses `getSimState` and opens the OEM Mobile network page |
-| Tablet doesn't rejoin Wi-Fi by itself | Weak signal (tablet #1: -83 to -86 dBm) | Rejoin via Change Wi-Fi; move it nearer the router |
+| Tablet doesn't rejoin Wi-Fi by itself | Weak signal (tablet #1: -83 to -86 dBm) | Rejoin via Change Wi-Fi; move it nearer the router. To tell a bad radio from a bad spot, plug a known-good Slate in at the same place and compare `RSSI` in `adb shell dumpsys wifi \| grep -m1 mWifiInfo` (tablet #17: -84 vs #16: -39 on the same router = faulty unit) |
+| Strip says "Wi-Fi not connected" while the app loads fine | Old APK and the tablet's location switch off: Android 10 hides `WifiInfo` (network ID -1) | Install the 2026-11-25+ APK: it turns location on and no longer reads "connected" from `WifiInfo` |
+| All saved Wi-Fi gone after a reboot; logcat shows `WifiConfigStore: Data integrity problem with file: /data/misc/wifi/WifiConfigStore.xml` | Android 10 discarded its Wi-Fi store. Seen on tablet #15 on the first reboot after its pattern lock was removed (likely the integrity key went with the lock) | Re-enter Wi-Fi via Change Wi-Fi, then reboot once more to check it stays. Remove screen locks before adding Wi-Fi |
+| App area blank white (status strip fine, Wi-Fi online, no "Webpage not available") | Old WebView can't run the website's JavaScript. Check `adb shell dumpsys webviewupdate \| grep "Current WebView"`; tablet #19 had factory 79 | Fixed in the website (2026-12-08): JS is built for Chrome 79+ (`LEGACY_JS_TARGET` in `vite.config.ts`) and `src/legacy-polyfills.ts` adds `.at()`. Takes effect once deployed to Vercel; no APK change. Verified: WebView 79 (tablet #20) shows the login page; current Chrome renders a byte-identical screenshot and DOM to the old build, CSS is byte-identical, no console errors, all `test:*` suites pass. If a tablet is older than 79, lower the target, rebuild and deploy |
 | Two tablets with the same serial | Cheap tablets share `0123456789ABCDEF` | Connect one at a time, or use `adb -t <transport_id>` from `adb devices -l` |
 
 ## Code map
 
 | File | Role |
 |---|---|
-| `Kiosk.java` | All lock logic: device-owner check, applying/clearing policies (lock-task allowlist, launcher alias, restrictions, camera grant), start/stop, the Wi-Fi window, full removal. On/off state lives in SharedPreferences `kiosk` / `enabled` (default on) |
+| `Kiosk.java` | All lock logic: device-owner check, applying/clearing policies (lock-task allowlist, launcher alias, restrictions, camera/location/phone grants, location switch on), start/stop, the Wi-Fi window, full removal. On/off state lives in SharedPreferences `kiosk` / `enabled` (default on) |
 | `KioskAdmin.java` | Hidden gesture, PIN dialog, admin menu. `ADMIN_PIN`, tap count, time window, corner size |
 | `MainActivity.java` | Applies policies on create, re-locks on every resume, passes touches to `KioskAdmin`, reloads the WebView once the network is VALIDATED after a failed load |
 | `KioskStatusBar.java` | Top strip: Wi-Fi signal/name, battery %, charging. Attached in `MainActivity.onCreate`, live while resumed |
@@ -426,5 +436,11 @@ to the database but unused.
 | 12 | 2026-10-31 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 14859df9054b157e, no SIM, 0 accounts. Already device owner with the 2026-10-26 app; updated with `install -r`. Passed: lock, restrictions, 7-tap (5/5; 6 taps and wrong PIN rejected), menu, Change Wi-Fi panel and return, Mobile Data row (strip and menu "no SIM", panel opens and returns locked; no switch to flip without a SIM), other-apps block, reboot. Wi-Fi join not tested (no password); app shows "Webpage not available" until Wi-Fi is set |
 | 13 | 2026-10-31 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 443e4bba480f4f47, Airtel SIM with working LTE data, 0 accounts. Already device owner with the 2026-10-26 app; updated with `install -r`. Passed: lock, restrictions, 7-tap (5/5; 6 taps and wrong PIN rejected), menu, Change Wi-Fi panel and return, Mobile Data OFF/ON via the Settings panel (system value 0/1, strip and menu followed, internet really unreachable while OFF and back after ON), YOKOHAMA site loaded over SIM data, other-apps block, reboot (network validates ~1 min after boot; ping fails until then). No Wi-Fi saved; internet is SIM-only |
 | 14 | 2026-10-31 | vivo V2556 | 16 (API 36) | 10BG7A1LH2003GH | Same unit as #8 (Android ID 67687f428fd9b724), no SIM, no network. Was device owner but **kiosk mode was OFF** (home = vivo launcher, no restrictions); `install -r` left it off, so it was started from admin menu → Start kiosk mode. Then passed: lock, restrictions, permissions, 7-tap (9/9; 6 taps, status-bar zone, wrong PIN rejected), Change Wi-Fi (`VivoWifiSettingsActivity`, Back returns locked), Mobile Data row ("No SIM card inserted"), other-apps and edge/side-panel swipes, reboot. Wi-Fi join and Mobile Data with a SIM not tested |
+| 15 | 2026-11-25 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 7f28e2a56a243622, no SIM, 0 accounts. Already device owner with the 2026-10-19 app but **kiosk mode was OFF**; had a pattern lock (user removed it). Updated with `install -r` (release key), started from admin menu → Start kiosk mode. Found and fixed the strip saying "not connected" with location off. Passed: lock, KioskHome, restrictions, permissions, 7-tap (6 taps and wrong PIN rejected), other-apps block, keys/swipes, reboot. **Saved Wi-Fi was lost on reboot** (`WifiConfigStore` integrity error); re-enter "SENTIMENT AI 5G" via Change Wi-Fi |
+| 16 | 2026-12-07 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 1ed870a3b5704e18, no SIM, no screen lock. Clean state (0 accounts, 1 user, no device owner, app not installed). Fresh install of the 2026-11-25 APK. Steps 1-8 passed: lock, KioskHome, restrictions, camera/location/phone grants, location switch turned on by the app (`location_mode=3`, first check of `enableLocation` on Android 10), 7-tap + PIN, menu, other-apps/keys/swipes block, reboot. **No Wi-Fi saved**: shows "Webpage not available" until Wi-Fi is set via Change Wi-Fi |
+| 17 | 2026-12-07 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID e39ba5708ac845f0, no SIM, no screen lock. Clean state; fresh install of the 2026-11-25 APK. Steps 1-8 passed: lock, KioskHome, restrictions, all three grants, 7-tap + PIN (boots at ROTATION_180, OK still at (639, 490)), menu, other-apps block (7/7), keys/swipes, reboot. Was on "SENTIMENT AI" at -75 to -85 dBm with "no internet"; **after the reboot it did not rejoin** (network still saved, keeps retrying). Rejoin via Change Wi-Fi, ideally nearer the router. **Diagnosis: faulty Wi-Fi radio on this unit.** Same desk, same router (BSSID 60:31:92:12:75:45, ch 11): this tablet -83 to -86 dBm, link quality 0, 1-2 Mbps, 33% ping loss, repeated `ASSOC-REJECT status_code=65522`; tablet #16 -39 dBm, 65 Mbps, 0% loss. Not caused by the app (it never changes Wi-Fi). Replace or return it. Rechecked after a restart (15:50): still -82/-83 dBm to SENTIMENT AI, which Android filters out as "low signal strength"; it only worked because it joined the "TECNO CAMON i 2X" phone hotspot (-63 dBm) |
+| 18 | 2026-12-08 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 6004c0849f1eb890, no SIM, no screen lock, **airplane mode ON** (left on; Wi-Fi works, strip/menu show Mobile data "?" / "status unavailable" because the radio is off). Clean state; fresh install of the 2026-11-25 APK. `adb install` finished on the tablet but the command never returned: checked `pm list packages`, matched the installed APK's SHA-256 to the local one, then went on. Steps 1-8 passed: lock, KioskHome, restrictions, 3/3 grants, location on, 7-tap + PIN, menu, other-apps block (7/7), keys/swipes, reboot. Wi-Fi "SENTIMENT AI" -39 to -43 dBm, 0% loss, rejoins by itself after reboot; login page loads |
+| 19 | 2026-12-08 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID 41a1ce902f2e2153, no SIM, no screen lock. Clean state; fresh install of the 2026-11-25 APK. Steps 1-8 passed: lock, KioskHome, restrictions, 3/3 grants, location on, 7-tap + PIN, menu, other-apps block (7/7), keys/swipes, reboot. Wi-Fi -41 to -48 dBm, 0% loss. **App screen blank white:** factory WebView 79, and the website's JS uses `??` (Chrome 80+), so it never runs. Not fixed: needs a newer WebView on the tablet, or a website build that targets Chrome 79 (tested working on this tablet, not applied). **Left with kiosk mode OFF** (still device owner) mid-way through a WebView update: Google sign-in screen opened for the user, Play Store update of Android System WebView not done yet. Turn kiosk back on via admin menu → Start kiosk mode (remove any Google account first) |
+| 20 | 2026-12-08 | Slate | 10 (API 29) | 0123456789ABCDEF | Android ID fc003b467acadfc7, no SIM, no screen lock. Clean state; fresh install of the 2026-11-25 APK (SHA-256 matched). Steps 1-8 passed: lock, KioskHome, restrictions, 3/3 grants, location on, 7-tap + PIN, menu, other-apps block (7/7), keys/swipes, reboot. Wi-Fi -41 to -47 dBm, 0% loss. **App area blank white: factory WebView 79**, same as #19 |
 
 Tablets #4 and #5 were updated with the status-strip APK on 2026-10-26 (`adb install -r`). Other tablets need the same update. Through a USB hub, `adb devices -l` lists only Android devices; use `ioreg -p IOUSB -w0` to tell a tablet from other hub devices (e.g. a LAN adapter).

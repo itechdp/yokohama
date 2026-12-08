@@ -187,9 +187,27 @@ final class Kiosk {
         // Android only reveals the Wi-Fi network name to apps that hold location (status strip).
         dpm.setPermissionGrantState(admin, pkg, Manifest.permission.ACCESS_FINE_LOCATION,
             DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+        // The permission alone is not enough: with the location switch off, Android hides the
+        // network name too. Operators can't reach Settings to turn it on, so do it here.
+        enableLocation(dpm, admin);
         // Needed to read the real SIM mobile data state (MobileData).
         dpm.setPermissionGrantState(admin, pkg, Manifest.permission.READ_PHONE_STATE,
             DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+    }
+
+    /** Turns the location switch on. Best effort: the status strip copes without it. */
+    @SuppressWarnings("deprecation")
+    private static void enableLocation(DevicePolicyManager dpm, ComponentName admin) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                dpm.setLocationEnabled(admin, true);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                dpm.setSecureSetting(admin, Settings.Secure.LOCATION_MODE,
+                    String.valueOf(Settings.Secure.LOCATION_MODE_HIGH_ACCURACY));
+            }
+        } catch (RuntimeException ignored) {
+            // Refused on this build; the strip then shows "connected" without the name.
+        }
     }
 
     /** Undoes the lock but stays device owner, so kiosk mode can be started again. */

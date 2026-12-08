@@ -36,6 +36,8 @@ final class KioskStatusBar {
 
     private static final int HEIGHT_DP = 26;
     private static final int LEVELS = 5;
+    /** WifiInfo's "no reading" value (WifiInfo.INVALID_RSSI is hidden API). */
+    private static final int INVALID_RSSI = -127;
 
     private final Activity activity;
     private TextView wifiView;
@@ -181,15 +183,20 @@ final class KioskStatusBar {
         boolean onWifi = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
 
         if (wifi == null || !wifi.isWifiEnabled()) return "off";
-        WifiInfo info = wifi.getConnectionInfo();
-        if (!onWifi || info == null || info.getNetworkId() == -1) return "not connected";
+        // "Connected" comes from ConnectivityManager, never from WifiInfo: with the tablet's
+        // location switched off, Android redacts WifiInfo (network ID -1, unknown SSID) even
+        // while Wi-Fi is up, and the strip used to say "not connected" while online.
+        if (!onWifi) return "not connected";
 
-        bars.setLevel(WifiManager.calculateSignalLevel(info.getRssi(), LEVELS));
-        String ssid = info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
-        if (ssid.isEmpty() || ssid.equals(WifiManager.UNKNOWN_SSID)) ssid = "Wi-Fi";
+        WifiInfo info = wifi.getConnectionInfo();
+        int rssi = info == null ? INVALID_RSSI : info.getRssi();
+        boolean hasRssi = rssi > INVALID_RSSI;
+        if (hasRssi) bars.setLevel(WifiManager.calculateSignalLevel(rssi, LEVELS));
+        String ssid = info == null || info.getSSID() == null ? "" : info.getSSID().replace("\"", "");
+        if (ssid.isEmpty() || ssid.equals(WifiManager.UNKNOWN_SSID)) ssid = "connected";
         boolean online = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         // The name may be shortened with an ellipsis; the signal figure stays whole.
-        detailView.setText(info.getRssi() + " dBm" + (online ? "" : " – no internet"));
+        detailView.setText((hasRssi ? rssi + " dBm" : "") + (online ? "" : (hasRssi ? " – " : "") + "no internet"));
         return ssid;
     }
 
