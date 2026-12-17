@@ -35,7 +35,7 @@ project was used. See "Rollout".
 | Putaway | `/tires/putaway` (Pending Putaway) |
 | Picking | `/tires/picking` |
 | Outward | `/tires/outward` |
-| Stock | `/tires/stock` |
+| Stock | `/tires/stock`, `/tires/transfer` (Transfer) |
 | Prepare Plan | `/plans` |
 | Show Tire / SKU | `/tires/skus`, `/tires/new` (New Tyres), `/tires/bulk-upload` (Bulk Upload) |
 | History | `/tires/history` (includes the Block Tyres history panel) |

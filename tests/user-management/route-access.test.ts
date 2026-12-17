@@ -18,6 +18,7 @@ const ROUTES: { path: string; module: ModuleKey }[] = [
   { path: "/tires/picking", module: "picking" },
   { path: "/tires/outward", module: "outward" },
   { path: "/tires/stock", module: "stock" },
+  { path: "/tires/transfer", module: "stock" },
   { path: "/plans", module: "prepare_plan" },
   { path: "/tires/skus", module: "show_tire" },
   { path: "/tires/new", module: "show_tire" },
@@ -87,12 +88,12 @@ check("a module the user does not hold is refused even if the role is odd/unknow
 
 // ---- dashboard tiles ----
 const labels = (u: SessionUser) => visibleNavItems(u).map((i) => i.label).sort().join(",");
-check("operator with Inward + Stock sees exactly those two tiles", labels(op("inward", "stock")) === "Inward,Stock", labels(op("inward", "stock")));
+check("operator with Inward + Stock sees exactly those module tiles", labels(op("inward", "stock")) === "Inward,Stock,Transfer", labels(op("inward", "stock")));
 check("operator with no modules sees no tiles", visibleNavItems(op()).length === 0);
-check("Admin sees all 11 module tiles plus Users", visibleNavItems(AD).length === 12 && visibleNavItems(AD).some((i) => i.to === "/admin/users"));
-check("Super Admin sees all 11 module tiles plus Users", visibleNavItems(SA).length === 12 && visibleNavItems(SA).some((i) => i.to === "/admin/users"));
-check("an Operator never sees the Users tile, even with every module", !visibleNavItems(op(...MODULE_KEYS)).some((i) => i.to === "/admin/users") && visibleNavItems(op(...MODULE_KEYS)).length === 11);
-check("each single-module operator sees exactly one tile", MODULE_KEYS.every((m) => visibleNavItems(op(m)).length === 1));
+check("Admin sees all 12 module tiles plus Users", visibleNavItems(AD).length === 13 && visibleNavItems(AD).some((i) => i.to === "/admin/users"));
+check("Super Admin sees all 12 module tiles plus Users", visibleNavItems(SA).length === 13 && visibleNavItems(SA).some((i) => i.to === "/admin/users"));
+check("an Operator never sees the Users tile, even with every module", !visibleNavItems(op(...MODULE_KEYS)).some((i) => i.to === "/admin/users") && visibleNavItems(op(...MODULE_KEYS)).length === 12);
+check("each single-module operator sees one tile (Stock also gets Transfer)", MODULE_KEYS.every((m) => visibleNavItems(op(m)).length === (m === "stock" ? 2 : 1)));
 check("signed out sees nothing", visibleNavItems(null).length === 0);
 check("every tile's route is guarded by the module that tile claims",
   visibleNavItems(AD).filter((i) => i.module).every((i) => ROUTES.some((r) => r.path === i.to && r.module === i.module)));

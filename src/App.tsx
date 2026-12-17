@@ -21,6 +21,7 @@ import TireOutward from "@/pages/tire-outward";
 import TirePicking from "@/pages/tire-picking";
 import TireSkuCatalog from "@/pages/tire-sku-catalog";
 import TireStock from "@/pages/tire-stock";
+import TireTransfer from "@/pages/tire-transfer";
 import Warehouses from "@/pages/warehouses";
 
 export default function App() {
@@ -59,6 +60,7 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute module="stock" />}>
             <Route path="/tires/stock" element={<TireStock />} />
+            <Route path="/tires/transfer" element={<TireTransfer />} />
           </Route>
           <Route element={<ProtectedRoute module="history" />}>
             <Route path="/tires/history" element={<TireHistory />} />

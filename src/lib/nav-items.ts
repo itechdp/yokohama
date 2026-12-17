@@ -1,5 +1,6 @@
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   ArrowUpFromLine,
   ClipboardList,
   ClipboardPen,
@@ -33,6 +34,7 @@ export const FEATURE_ITEMS: NavItem[] = [
   { to: "/tires/picking", label: "Picking", icon: ClipboardList, module: "picking" },
   { to: "/tires/outward", label: "Outward", icon: ArrowUpFromLine, module: "outward" },
   { to: "/tires/stock", label: "Stock", icon: PackageSearch, module: "stock" },
+  { to: "/tires/transfer", label: "Transfer", icon: ArrowLeftRight, module: "stock" },
   { to: "/plans", label: "Prepare Plan", icon: ClipboardPen, module: "prepare_plan" },
   { to: "/tires/skus", label: "Show tire", icon: List, module: "show_tire" },
   { to: "/tires/history", label: "History", icon: History, module: "history" },
